@@ -4,6 +4,7 @@ brew "libyaml"
 brew "mise"
 brew "starship"
 brew "stow"
+brew "tmux"
 brew "btop"
 brew "zsh-history-substring-search"
 

@@ -12,7 +12,7 @@ if [ "$OS" = "Linux" ]; then
         echo "  Detected apt-based system."
 
         sudo apt update -qq
-        for _pkg in stow btop gh fonts-firacode libyaml-dev; do
+        for _pkg in stow btop gh fonts-firacode libyaml-dev tmux; do
             if ! dpkg -s "$_pkg" &>/dev/null 2>&1; then
                 echo "  Installing $_pkg..."
                 sudo apt install -y -qq "$_pkg"
@@ -46,7 +46,7 @@ if [ "$OS" = "Linux" ]; then
         # ── Arch Linux ──
         echo "  Detected pacman-based system."
 
-        sudo pacman -Syu --noconfirm --needed stow btop github-cli starship ghostty ttf-fira-code libyaml
+        sudo pacman -Syu --noconfirm --needed stow btop github-cli starship ghostty ttf-fira-code libyaml tmux
 
         if ! command -v mise &>/dev/null; then
             echo "  Installing Mise..."
