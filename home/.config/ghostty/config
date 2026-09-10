@@ -1,5 +1,5 @@
 # Theme
-theme = TokyoNight
+theme = Catppuccin Mocha
 
 # Font
 font-family = FiraCode Nerd Font
@@ -15,7 +15,7 @@ window-save-state = default
 
 # macOS
 macos-titlebar-style = tabs
-macos-option-as-alt = right
+macos-option-as-alt = true
 
 # Cursor
 cursor-style = block

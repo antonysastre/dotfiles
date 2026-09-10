@@ -1,14 +1,4 @@
----
-name: rails-quality-review
-description: >
-  Review Rails/Ruby code for quality: fat models & thin controllers, single responsibility, DRY, naming, Rails conventions, performance, and test coverage.
-  Use whenever the user asks to review, audit, QA, or improve Rails code — models, controllers, services, jobs, concerns, migrations — or asks whether an implementation follows Rails best practices.
-  Also trigger when the user mentions fat controllers, god models, SRP violations, business logic in the wrong layer, or wants a quality pass before merging.
----
-
-# Rails Quality Review Skill
-
-Apply the checks below in priority order. This is a review: prioritize not changing behaviour, and flag rather than rewrite unless asked to fix.
+# Backend checklist — Ruby, models, controllers, services, jobs, migrations
 
 ## 1. Fat models, thin controllers (primary focus)
 
@@ -75,20 +65,6 @@ Avoid duplicated business rules, validations, scopes, queries, and view conditio
 - Avoid `update_all`, `delete_all`, raw SQL, and callback-bypassing writes unless intentional.
 - Prefer POROs for pure domain logic when Active Record would make the model incoherent.
 - Keep migrations reversible and production-safe.
+- Consolidate unshipped migrations: when a branch not yet in production carries several migrations touching the same context (create table, then add column, then rename, then fix), flag them for squashing into as few focused migrations as possible — ideally one per context — so the branch merges with a clean schema story. Iterating by piling on migrations is fine during development but must not survive review.
 - Check authorization (policies) and parameter filtering in every controller action.
 - Do not introduce gems when plain Rails/Ruby is enough.
-
-## Output format
-
-Return findings grouped and ordered:
-
-1. Critical correctness issues
-2. Layering violations (fat controllers, SRP, logic in the wrong layer)
-3. Rails convention violations
-4. Naming and readability issues
-5. Maintainability issues
-6. Performance/query issues
-7. Test gaps
-8. Suggested patch or refactor
-
-For each finding give a `file:line` reference, the problem in one sentence, and the concrete fix — including where the code should live and what the domain-named method would be. Skip empty sections.

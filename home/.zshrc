@@ -55,3 +55,6 @@ eval "$(starship init zsh)"
 # bun
 export BUN_INSTALL="$HOME/.bun"
 export PATH="$BUN_INSTALL/bin:$PATH"
+
+# Grossistgruppen dev: one Active Storage disk store shared by every checkout and worktree
+export STORAGE_PATH="$HOME/Projects/grossistgruppen/storage"

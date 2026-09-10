@@ -8,6 +8,12 @@
         "/": null,
         "ctrl+f": "settings:search"
       }
+    },
+    {
+      "context": "Chat",
+      "bindings": {
+        "ctrl+x m": "chat:modelPicker"
+      }
     }
   ]
 }

@@ -9,68 +9,73 @@ description: >
   and delete branches after merging. Optional $input may name the merge method (squash/merge/rebase).
 ---
 
-You are finishing and tearing down the current feature branch. This is **destructive and outward-facing** (it writes to main, deletes branches on the remote, and removes a worktree). The user invoking this skill is the authorization to proceed, so do not ask for blanket permission — but you MUST hard-stop on the guardrail failures below and report instead of forcing through.
+You are finishing and tearing down the current feature branch. This is **destructive and outward-facing** (it writes to main, deletes branches on the remote, and removes a worktree). The user invoking this skill is the authorization to proceed — including the merge itself, opening a PR if none exists, and deleting the branch/worktree — so do not ask for blanket permission. You MUST still hard-stop on the guardrail failures below and report instead of forcing through.
 
-Work from the current worktree until the worktree itself must be removed. Run cleanup that targets the worktree from the **main checkout** so git isn't operating on its own cwd.
+## Key rules (read first — these are the failures that keep recurring)
+
+1. **Never pass `--delete-branch` to `gh pr merge`.** After merging, gh tries to `git checkout main` in the current directory. From a worktree that fails with `fatal: 'main' is already used by worktree at '<MAIN>'`, and gh aborts _after_ the merge but _before_ deleting the remote branch, leaving things half done. Merge plain, then delete the remote and local branches explicitly (steps 4 and 6).
+2. **Leave the worktree before touching MAIN.** Worktree-isolated sessions refuse `git -C <MAIN> …` and `cd <MAIN> && git …`. Use the `ExitWorktree` tool (`action: "remove"`) to drop back into MAIN, then run the sync/cleanup there. If `ExitWorktree` is unavailable, `cd <MAIN>` in its own command first and run plain git from there.
+3. **Keep every git/gh command simple.** One command per Bash call, no subshells, heredocs or `$(…)` beyond `gh pr edit --body "$(cat <<'EOF' … EOF)"`. Compound commands get refused by the worktree sandbox.
+4. **Never `git stash`, reset, or checkout over uncommitted work in MAIN.** If MAIN is dirty, stop and ask (step 5).
 
 ## 1. Gather context (read-only)
 
 - `git branch --show-current` → the feature branch. If it is `main`/`master`, STOP — nothing to finish.
-- `git rev-parse --show-toplevel` → the worktree path.
-- `git worktree list` → the **first** entry is the primary/main checkout. Capture that path (call it MAIN).
-- `gh pr view --json number,url,state,headRefName,mergeStateStatus,title,baseRefName` → the PR for this branch. If there is no PR, or its `state` is not `OPEN`, STOP and tell the user.
+- `git rev-parse --show-toplevel` → the worktree path (WT).
+- `git worktree list` → the **first** entry is the primary/main checkout. Capture that path (MAIN).
+- `gh pr view --json number,url,state,headRefName,mergeStateStatus,title,baseRefName` → the PR for this branch.
+  - **No PR yet:** create one — the user is asking to ship this branch. Push if needed (`git push -u origin <branch>`), then `gh pr create --base main --head <branch> --title "<title>" --body "<body>"` written per step 3. Continue with the new number.
+  - PR exists but `state` is not `OPEN`: STOP and tell the user.
 
 ## 2. Guardrails — hard-stop and report if any fail
 
-- **Working tree must be clean.** `git status --porcelain`. If there are uncommitted or untracked changes, STOP, show them, and ask for an explicit go-ahead — removing the worktree discards anything not committed. Only continue past dirty state on the user's confirmation.
-- **PR must be mergeable.** Check `mergeStateStatus` and `gh pr checks <number>`. If checks are failing or the PR is blocked/conflicting, STOP, surface the failing checks, and let the user decide.
-- **Base is main.** Confirm `baseRefName` is `main` (or the repo default). If it targets something else, STOP and confirm.
+- **Working tree must be clean.** `git status --porcelain` in WT. If dirty, STOP, show the changes, and ask for an explicit go-ahead — removing the worktree discards anything not committed.
+- **PR must be mergeable.** `gh pr checks <number>` first; only if something is pending, `gh pr checks <number> --watch --interval 30` (each poll prints a line, so never shorten the interval), then `mergeStateStatus`.
+  - If a check fails, look at _why_ (`gh run view <run-id> --log-failed`) and whether `main` fails the same way (`gh run list --branch main --limit 3`). A pre-existing, trivial, mechanical failure (lint whitespace, formatting) may be fixed on the branch, committed, pushed and re-checked. Anything substantive: STOP, surface the failing checks, and let the user decide.
+  - `BLOCKED`/`DIRTY` (conflicts, required reviews): STOP and report.
+- **Base is main.** `baseRefName` must be `main` (or the repo default). Otherwise STOP and confirm.
 
-Print a one-line plan of what will happen (merge PR #N into main via <method>, sync MAIN, delete <branch> local+remote, remove worktree <path>) and then proceed.
+Print a one-line plan (merge PR #N into main via <method>, sync MAIN, delete <branch> local+remote, remove worktree WT) and proceed.
 
 ## 3. Refresh the PR title and description
 
-Before merging, make the PR title and body short and current — they should describe what actually landed, not a stale early draft. This matters especially with `--squash`, where the PR title/body become the commit message on main.
+With `--squash`, the PR title/body become the commit message on main, so make them short and current. **Do not read the full diff** — on a large PR `gh pr diff` alone costs tens of thousands of tokens, and the PR body usually already says what the diff says.
 
-- Read what the PR really contains: `gh pr view <number> --json title,body` and `gh pr diff <number>` (and `git -C <worktree> log main..HEAD --oneline` for the commit arc).
-- Rewrite the **title** to one concise, imperative line naming the change (e.g. "Add document extraction and taxonomy library"). No trailing period, no ticket noise, no AI attribution.
-- Rewrite the **body** to a tight summary — one short sentence plus a handful of bullets covering what changed and anything a reviewer/future reader needs (migrations, config, follow-ups). Cut anything no longer true, resolved TODOs, and blow-by-blow history. Keep it plain: no "Generated with" / "Co-Authored-By" or any AI-attribution footer.
-- Apply it: `gh pr edit <number> --title "<title>" --body "<body>"`.
-- If the title and body are already short and accurate, leave them; say so and move on.
+- Read cheaply first: `gh pr view <number> --json title,body`, `git log main..HEAD --oneline`, `gh pr diff <number> --stat` (one line per file).
+- **If the existing body covers every commit's theme and the file list holds no surprise (a file the body never mentions), keep it: say so and move on.** This is the normal case when the PR was written or updated in the same session.
+- Only when the body is missing, stale (describes commits that are gone, or misses whole commits) or contradicts the stat, read further — and then per file (`gh pr diff <number> -- <path>`), never the whole diff.
+- **Title:** one concise, imperative line naming the change. No trailing period, no ticket noise, no AI attribution.
+- **Body:** one short sentence plus a handful of bullets — what changed, anything a future reader needs (migrations, config, follow-ups). Drop stale history and resolved TODOs. No "Generated with" / "Co-Authored-By" footers.
+- Apply with `gh pr edit <number> --title "<title>" --body "<body>"`.
 
 ## 4. Merge the PR
 
-- Method: default `--squash`. If `$input` names `merge` or `rebase`, use that instead.
-- `gh pr merge <number> --<method> --delete-branch`
-  - `--delete-branch` removes the remote branch and the local tracking ref where possible. The local branch is still checked out in the worktree, so it is deleted in step 5.
-- Confirm success: `gh pr view <number> --json state` shows `MERGED`.
+- Method: `--squash` by default; `merge` or `rebase` if `$input` names one.
+- `gh pr merge <number> --<method>` — **no `--delete-branch`** (see key rule 1).
+- Confirm: `gh pr view <number> --json state,mergeCommit` shows `MERGED` and the squash sha.
+- Delete the remote branch now, while still in WT: `git push origin --delete <branch>`. "remote ref does not exist" counts as success.
 
-## 5. Sync the machine's main checkout
+## 5. Leave the worktree and sync MAIN
 
-Run against MAIN (the primary checkout), not the worktree:
+- Call `ExitWorktree` with `action: "remove"`. It will report the branch's commits as "unmerged" because MAIN's local `main` hasn't been pulled yet — that is expected; the commits are already on `origin/main` via the merge, so re-invoke with `discard_changes: true`. This also deletes the local branch. If the tool refuses for _uncommitted files_, that is a real problem — go back to step 2.
+- Now in MAIN. Before pulling: `git status --porcelain`. If MAIN has uncommitted changes that overlap files touched by the PR, `git pull --ff-only` will refuse. **Do not stash, reset or discard them** — they are the user's in-progress work in their own checkout. Report which files collide, and offer: (a) commit the WIP to a new branch and rebase it on the updated main, (b) leave MAIN un-synced for the user to handle. Wait for the answer.
+- If clean (or the user chose (a) and it's done): `git fetch origin --prune`, `git checkout main`, `git pull --ff-only origin main`, then `git log --oneline -1` to confirm the merge sha is at HEAD.
 
-- `git -C <MAIN> fetch origin --prune`
-- `git -C <MAIN> checkout main`
-- `git -C <MAIN> pull --ff-only origin main`
+## 6. Final branch and worktree cleanup (from MAIN)
 
-Confirm the merge landed: `git -C <MAIN> log --oneline -1`.
-
-## 6. Delete branches and remove the worktree
-
-- **Remove the worktree.** git refuses to remove the worktree that is the shell's current directory, so change into MAIN first in the same command:
-  `cd <MAIN> && git worktree remove <worktree-path>`
-  Add `--force` only if git refuses because the worktree still holds uncommitted/untracked files the user already confirmed discarding in step 2.
-  After this the old worktree directory is gone — run every later command with `cd <MAIN> && …` since the previous cwd no longer exists.
-- **Prune worktree admin:** `git -C <MAIN> worktree prune`.
-- **Delete the local feature branch** (now that it is no longer checked out): `git -C <MAIN> branch -D <branch>`.
-- **Ensure the remote branch is gone:** `git -C <MAIN> push origin --delete <branch>` — expect it to already be deleted by `--delete-branch`; treat "remote ref does not exist" as success, not an error.
+- `git worktree prune`
+- `git branch -D <branch>` — "branch not found" is fine (ExitWorktree already removed it).
+- `git ls-remote --heads origin <branch>` should print nothing; if it does, `git push origin --delete <branch>`.
+- `git worktree list` should show only MAIN.
 
 ## 7. Report
 
-State plainly: PR #N merged to main (URL), MAIN synced to <sha> on `main`, feature branch deleted local + remote, worktree removed. Note that the session's working directory is now the removed worktree — subsequent work should continue in MAIN. If any uncommitted local files were discarded with the worktree, remind the user they lived only there.
+State plainly: PR #N merged to main (URL, squash sha), MAIN synced to <sha> on `main` (or NOT synced and why), feature branch deleted local + remote, worktree removed. Note that the session's working directory is now MAIN. If any uncommitted files were discarded with the worktree, remind the user they lived only there.
 
 ## Notes
 
+- **Token budget.** This skill is ~20 small git/gh calls and each one re-sends the session context, so run it in a fresh session when the current one is long — and never read the full PR diff (step 3).
 - Never force-push, and never delete `main`/`master`.
 - If `gh` isn't authenticated or the repo has no remote, STOP and say so rather than half-completing.
+- If the user has already run `gh pr merge … --delete-branch` by hand and hit the `'main' is already used by worktree` error: the merge usually _did_ succeed. Verify with `gh pr view <n> --json state`, then resume from the remote-branch deletion in step 4.
 - Take the user's request into account: $input.

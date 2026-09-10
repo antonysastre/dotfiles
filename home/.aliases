@@ -4,11 +4,6 @@ alias ..='cd ..'
 # commands
 alias che='she'
 
-# ls
-alias ls="ls -FG"
-alias ll="ls -GhlF"
-alias la='ls -AG'
-
 # git
 alias gpu='git pull'
 alias gph='git push'
@@ -22,19 +17,17 @@ alias grm="git status | grep deleted | awk '{print \$3}' | xargs git rm"
 # github
 alias gow='gh repo view --web'
 
+# bun.js
+alias bd='bun dev'
+
 # ruby/rails
 alias be='bundle exec'
 alias rs='./bin/dev'
 alias rc='./bin/rails console'
 alias rt='./bin/rails test'
 
-alias a='autotest -rails'
-alias tlog='tail -f log/development.log'
 alias rdbm='rails db:migrate'
 alias rdrs='rails db:reset'
-
-alias rst='touch tmp/restart.txt'
-alias rspp='rake parallel:spec; rake parallel:features'
 alias rspm='rspec spec/models'
 alias rspc='rspec spec/controllers'
 alias rspr='rspec spec/requests'
@@ -46,7 +39,16 @@ alias rspj='rspec spec/features --tag js'
 # commands starting with % for pasting from web
 alias %=' '
 
+# kill whatever is listening on a port, e.g. killport 3070
+function killport {
+  local pids=$(lsof -ti :$1)
+  if [ -n "$pids" ]; then
+    kill $pids
+  else
+    echo "nothing listening on port $1"
+  fi
+}
+
 # changing directory to code project
 function p { cd ~/Projects/$1; }
 function h { cd ~; }
-function le { cd ~/Projects/learning/$1; }

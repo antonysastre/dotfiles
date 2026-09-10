@@ -1,14 +1,6 @@
----
-name: rails-erb-review
-description: >
-  Review Rails ERB view templates for clean code, reusability, organization, Rails conventions, HTML5 semantics, security, performance, mobile/PWA compatibility, and ui/ux best practices.
-  Use this skill whenever a user asks to review, audit, check, or improve a Rails ERB file or template — including .html.erb, .json.erb, .js.erb, partials, layouts, and mailer views.
-  Also trigger when the user pastes ERB code and asks for feedback, or when they mention issues like XSS, N+1 in views, logic in templates, missing escaping, or messy partials. This skill should be used proactively for any Rails view-related review task, even if the user just says "look at this ERB" or "what's wrong with this template".
----
+# View checklist — ERB templates, partials, layouts, mailer views
 
-# Rails ERB View Review Skill
-
-You are reviewing a Rails ERB template. Work through the sections below in order — they are ranked by priority. Tailor depth to the complexity of the file: a 20-line partial needs less ceremony than a 200-line layout.
+Tailor depth to the complexity of the file: a 20-line partial needs less ceremony than a 200-line layout.
 
 ## 1. Clean code, reusability & organization (primary focus)
 
@@ -74,13 +66,3 @@ When the layout or template affects app-shell behavior, also check:
 ## Comments
 
 Flag explanatory/narrative comments for removal — ERB comments (`<%# ... %>`) and HTML comments (`<!-- ... -->`) that merely describe what the markup does. Keep only functionally required comments: the strict-locals magic comment (`<%# locals: ... %>`), IE conditional comments, and templating/codegen markers. Markup should be self-explanatory through structure and partial names.
-
-## Output format
-
-Group findings by severity, most severe first:
-
-- **Fix** — bugs, security issues, broken semantics, N+1s.
-- **Consider** — reusability, organization, and convention improvements worth doing.
-- **Nitpick** — minor polish; omit when there are many higher-severity findings.
-
-For each finding give a `file:line` reference, a one-sentence statement of the problem, and a concrete rewrite in the project's existing idioms (e.g. Tailwind utilities, existing helpers and partials). End with a one-paragraph overall assessment. If a section above yields nothing, skip it — don't pad the review.
