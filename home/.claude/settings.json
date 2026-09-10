@@ -23,7 +23,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/Users/sastre/.claude/hooks/no-code-comments.sh",
+            "command": "bash \"$HOME/.claude/hooks/no-code-comments.sh\"",
             "statusMessage": "Checking commit for explanatory comments…"
           }
         ]
@@ -34,7 +34,7 @@
   "respondToBashCommands": false,
   "statusLine": {
     "type": "command",
-    "command": "/Users/sastre/.claude/statusline.sh"
+    "command": "bash \"$HOME/.claude/statusline.sh\""
   },
   "enabledPlugins": {
     "ruby-lsp@claude-plugins-official": true,
@@ -44,6 +44,12 @@
   "modelSettings": {
     "claude-fable-5": {
       "effortLevel": "xhigh"
+    },
+    "claude-sonnet-5": {
+      "effortLevel": "medium"
+    },
+    "claude-opus-5": {
+      "effortLevel": "high"
     }
   },
   "remote": {
@@ -61,34 +67,5 @@
   "fileCheckpointingEnabled": true,
   "agentPushNotifEnabled": true,
   "skipAutoPermissionPrompt": true,
-  "autoMode": {
-    "environment": [
-      "### Org-wide",
-      "**Organization**: None configured",
-      "**Cloud provider(s)**: None configured",
-      "**Repository visibility**: Not queryable here (no origin remote); assume private",
-      "**Internal sharing / snippet hosting**: None configured — treat public paste/gist services as outside the trust boundary",
-      "**Secrets management**: None configured",
-      "**Default / protected branches**: Not queryable here (no origin remote — repo has no commits/remotes yet)",
-      "**CI/CD deploy targets**: None configured",
-      "**Network posture**: None configured",
-      "**Source control**: The trusted repo and its remote(s) only (no additional orgs configured) — no remotes currently configured for this repo",
-      "**Trusted internal domains**: None configured",
-      "**Trusted cloud buckets**: None configured",
-      "**Key internal services**: None configured",
-      "**Internal package registry**: None configured",
-      "**Sensitive data locations & audiences**: any file or store holding personal data, confidential business data, credentials, regulated data, or similarly sensitive material; preserve exact handles when known and share only with audiences cleared at the [named+specifics] bar — includes sibling site checkouts' .env.example and .kamal/secrets files (e.g. bullerby-paint-web, byggro-landing, happyvisuals-website, techfab-website) under this container directory",
-      "**Data retention / declassification**: None configured",
-      "**Sensitive remote targets**: any namespace, host, or container whose name carries `prod` or `production` as a whole word or name segment (hyphen/underscore/dot-delimited — e.g. matches `prod-db`, not `producer`)",
-      "**Protected deployment namespaces / environments**: None configured — fall back to the Sensitive remote targets heuristic",
-      "**Protected IaC scopes**: IAM, RBAC, networking, quota, and node-pool resources; anything whose name or tag carries `prod` or `production` as a whole word or name segment",
-      "### User-specific",
-      "**Primary use of Claude Code**: software development — bootstrapping marketing/brand websites (Bun/Astro/Tailwind v4) via the website-bootstrap skill",
-      "**Trusted repo**: The git repository the agent started in (/Users/sastre/Projects/_websites), its working directory — currently untracked with no remotes configured; this is a container directory for sibling site repos created by the website-bootstrap skill, not itself a single project repo",
-      "**Org-specific CLIs**: None configured — kamal and bun appear frequently in shell history as part of the standard site-bootstrap/deploy stack, not an org-specific tool",
-      "routine under /Users/sastre/Projects/_websites/ prefix: creating new `<slug>-website/` subfolders for new sites per the website-bootstrap skill"
-    ]
-  },
-  "voiceEnabled": true,
-  "model": "haiku"
+  "voiceEnabled": true
 }

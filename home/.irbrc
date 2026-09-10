@@ -68,7 +68,7 @@ def paste
   _clip_paste
 end
 
-load File.dirname(__FILE__) + '/.railsrc' if $0 == 'irb' && ENV['RAILS_ENV']
+load File.join(__dir__, '.rails-console.rb') if defined?(Rails)
 
 #if defined? Rails
 #  puts "Loading your blueprints..."

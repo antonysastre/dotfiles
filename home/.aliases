@@ -41,11 +41,24 @@ alias %=' '
 
 # kill whatever is listening on a port, e.g. killport 3070
 function killport {
-  local pids=$(lsof -ti :$1)
-  if [ -n "$pids" ]; then
-    kill $pids
+  if [ "$#" -ne 1 ] || [[ ! "$1" =~ ^[0-9]{1,5}$ ]]; then
+    echo "usage: killport PORT (1-65535)" >&2
+    return 2
+  fi
+  local port=$((10#$1)) pid
+  if [ "$port" -lt 1 ] || [ "$port" -gt 65535 ]; then
+    echo "usage: killport PORT (1-65535)" >&2
+    return 2
+  fi
+  command -v lsof >/dev/null || return 127
+  local -a pids=()
+  while IFS= read -r pid; do
+    [ -n "$pid" ] && pids+=("$pid")
+  done < <(lsof -nP -t -iTCP:"$port" -sTCP:LISTEN)
+  if [ "${#pids[@]}" -gt 0 ]; then
+    kill "${pids[@]}"
   else
-    echo "nothing listening on port $1"
+    echo "nothing listening on port $port"
   fi
 }
 

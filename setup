@@ -4,6 +4,34 @@ set -e
 DOTFILES="$(cd "$(dirname "$0")" && pwd)"
 OS="$(uname -s)"
 
+check_git_dependencies() {
+    local missing=0 tool signer
+    for tool in nvim delta git-lfs jq; do
+        if ! command -v "$tool" &>/dev/null; then
+            echo "Missing prerequisite: $tool (see README.md)." >&2
+            missing=1
+        fi
+    done
+    case "$OS" in
+        Darwin) signer=/Applications/1Password.app/Contents/MacOS/op-ssh-sign ;;
+        Linux) signer=/opt/1Password/op-ssh-sign ;;
+    esac
+    if [ ! -x "$signer" ]; then
+        echo "Missing 1Password SSH signer: $signer (see README.md)." >&2
+        missing=1
+    fi
+    return "$missing"
+}
+
+stow_home() {
+    mkdir -p "$HOME/.claude"
+    if ! stow --simulate -d "$DOTFILES" -t "$HOME" "$@" home; then
+        echo "Resolve the conflicts above, then re-run setup. No existing files were moved." >&2
+        return 1
+    fi
+    stow -d "$DOTFILES" -t "$HOME" "$@" home
+}
+
 if [ "$OS" = "Linux" ]; then
     echo "Linux detected."
 
@@ -12,7 +40,7 @@ if [ "$OS" = "Linux" ]; then
         echo "  Detected apt-based system."
 
         sudo apt update -qq
-        for _pkg in stow btop gh fonts-firacode libyaml-dev tmux; do
+        for _pkg in stow btop gh fonts-firacode libyaml-dev tmux neovim git-lfs jq lsof; do
             if ! dpkg -s "$_pkg" &>/dev/null 2>&1; then
                 echo "  Installing $_pkg..."
                 sudo apt install -y -qq "$_pkg"
@@ -46,26 +74,20 @@ if [ "$OS" = "Linux" ]; then
         # ── Arch Linux ──
         echo "  Detected pacman-based system."
 
-        sudo pacman -Syu --noconfirm --needed stow btop github-cli starship ghostty ttf-fira-code libyaml tmux
+        sudo pacman -Syu --noconfirm --needed stow btop github-cli starship ghostty ttf-fira-code libyaml tmux neovim git-lfs git-delta jq lsof
 
         if ! command -v mise &>/dev/null; then
             echo "  Installing Mise..."
             curl -fsSL https://mise.run | sh
         fi
+    else
+        echo "Unsupported Linux package manager; expected apt or pacman." >&2
+        exit 1
     fi
 
     # ── Common Linux steps ──
-    mkdir -p ~/.claude
-
-    cd "$DOTFILES"
-    if ! stow -t ~ home --ignore=Library 2>/dev/null; then
-        echo "  Backing up conflicting files and retrying stow..."
-        for _f in home/* home/.*; do
-            _target="$HOME/${_f#home/}"
-            [ -f "$_target" ] && [ ! -L "$_target" ] && mv "$_target" "$_target.stow-backup"
-        done
-        stow -t ~ home --ignore=Library
-    fi
+    check_git_dependencies
+    stow_home --ignore=Library
 
     if ! command -v zed &>/dev/null; then
         echo "  Installing Zed..."
@@ -90,30 +112,34 @@ if [ "$OS" = "Linux" ]; then
     exit 0
 fi
 
+if [ "$OS" != "Darwin" ]; then
+    echo "Unsupported OS: $OS" >&2
+    exit 1
+fi
+
+# Find Homebrew even when it is not on PATH yet.
+for brew_bin in /opt/homebrew/bin/brew /usr/local/bin/brew; do
+    if [ -x "$brew_bin" ]; then
+        eval "$("$brew_bin" shellenv)"
+        break
+    fi
+done
+
 # Install Homebrew if not present
 if ! command -v brew &>/dev/null; then
     echo "Installing Homebrew..."
     /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-    eval "$(/opt/homebrew/bin/brew shellenv)"
+    case "$(uname -m)" in
+        arm64) eval "$(/opt/homebrew/bin/brew shellenv)" ;;
+        *) eval "$(/usr/local/bin/brew shellenv)" ;;
+    esac
 fi
 
 # Install/update Homebrew packages
 brew bundle --file="$DOTFILES/Brewfile"
 
-# Ensure ~/.claude exists so stow descends into it (per-file symlinks)
-# rather than folding the whole dir into the repo (which would pull in
-# sessions, credentials, cache, etc.)
-mkdir -p ~/.claude
-
-# Symlink dotfiles via stow — backs up any conflicting files
-cd "$DOTFILES"
-if ! stow -t ~ home 2>/dev/null; then
-    for _f in home/* home/.*; do
-        _target="$HOME/${_f#home/}"
-        [ -f "$_target" ] && [ ! -L "$_target" ] && mv "$_target" "$_target.stow-backup"
-    done
-    stow -t ~ home
-fi
+check_git_dependencies
+stow_home
 
 # Create Projects directory
 mkdir -p ~/Projects
