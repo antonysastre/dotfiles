@@ -89,5 +89,6 @@
       "routine under /Users/sastre/Projects/_websites/ prefix: creating new `<slug>-website/` subfolders for new sites per the website-bootstrap skill"
     ]
   },
-  "voiceEnabled": true
+  "voiceEnabled": true,
+  "model": "haiku"
 }
