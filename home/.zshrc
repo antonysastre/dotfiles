@@ -41,22 +41,39 @@ else
     compinit -C
 fi
 
-# Key bindings
-bindkey "^[[1;3C" forward-word      # Option+Right
-bindkey "^[[1;3D" backward-word     # Option+Left
-bindkey "^[[A" history-search-backward  # Up arrow: search history matching current input
-bindkey "^[[B" history-search-forward   # Down arrow: search history matching current input
+HISTFILE="$HOME/.zsh_history"
+HISTSIZE=100000
+SAVEHIST=100000
+setopt INC_APPEND_HISTORY HIST_IGNORE_ALL_DUPS HIST_IGNORE_SPACE HIST_REDUCE_BLANKS
 
-# History substring search (type text, then up/down to find matching history)
+bindkey "^[[1;3C" forward-word
+bindkey "^[[1;3D" backward-word
+
+autoload -Uz up-line-or-beginning-search down-line-or-beginning-search
+zle -N up-line-or-beginning-search
+zle -N down-line-or-beginning-search
+history_up=up-line-or-beginning-search
+history_down=down-line-or-beginning-search
+
 if (( $+commands[brew] )); then
     history_plugin="$(brew --prefix)/share/zsh-history-substring-search/zsh-history-substring-search.zsh"
     if [[ -r "$history_plugin" ]]; then
+        HISTORY_SUBSTRING_SEARCH_PREFIXED=1
+        HISTORY_SUBSTRING_SEARCH_ENSURE_UNIQUE=1
+        HISTORY_SUBSTRING_SEARCH_HIGHLIGHT_FOUND='bg=#f9e2af,fg=#1e1e2e,bold'
+        HISTORY_SUBSTRING_SEARCH_HIGHLIGHT_NOT_FOUND='bg=#f38ba8,fg=#1e1e2e,bold'
         source "$history_plugin"
-        bindkey "^[[A" history-substring-search-up
-        bindkey "^[[B" history-substring-search-down
+        history_up=history-substring-search-up
+        history_down=history-substring-search-down
     fi
     unset history_plugin
 fi
+
+bindkey "^[[A" $history_up
+bindkey "^[OA" $history_up
+bindkey "^[[B" $history_down
+bindkey "^[OB" $history_down
+unset history_up history_down
 
 # Starship prompt
 if (( $+commands[starship] )); then
