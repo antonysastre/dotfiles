@@ -2,8 +2,7 @@
 name: website-review
 description: >
   Heavyweight multi-agent review of websites on the North Collective web stack (Bun, Astro, Tailwind v4, optional React islands) for web praxis and design quality: static-first Astro conventions, pragmatic JS/TS, HTML5 semantics, WCAG 2.2 AA accessibility, mobile compatibility, design-token discipline, UX and conversion optimization, SEO, and performance.
-  Use whenever the user asks to review, audit, QA, or improve a website, landing page, Astro components, pages, layouts, styles, or client scripts — or asks whether an implementation follows web best practices, wants a design/conversion pass, or wants a quality pass before launch or merge.
-  Also trigger on mentions of buried CTAs, weak conversion, hardcoded copy, raw hex colors, unnecessary framework islands, missing alt text, contrast issues, layout shift, slow LCP, or messy client scripts, and when the user pastes Astro, HTML, or frontend JS/TS code asking for feedback.
+  Use when the user wants a website, landing page or frontend code reviewed for quality, accessibility, conversion, SEO or speed, including pasted code, a pull request, or a pass before launch.
 ---
 
 # Website Review
@@ -73,7 +72,7 @@ Shared rules for every finder (include verbatim in each prompt):
 
 ## Phase 4 — Adversarial verification
 
-Deduplicate findings across finders (same file+line+claim → one finding). Then verify each one — in Medium mode with a parallel skeptic agent per finding; in Light mode by re-examining the code yourself. The skeptic's job is to REFUTE: read the actual code and surrounding context, then score confidence 0–100:
+Deduplicate findings across finders (same file+line+claim → one finding). Then verify each one — in Medium mode with one skeptic agent per finder, given all of that finder's findings; in Light mode by re-examining the code yourself. The skeptic's job is to REFUTE: read the actual code and surrounding context, then score confidence 0–100:
 
 - **0** — false positive; doesn't survive light scrutiny, or is pre-existing.
 - **25** — might be real, could not be verified against the code.

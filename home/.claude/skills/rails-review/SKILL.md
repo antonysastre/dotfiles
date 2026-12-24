@@ -2,8 +2,7 @@
 name: rails-review
 description: >
   Heavyweight multi-agent review of Rails/Ruby changes for Rails and Ruby praxis and conventions: fat models & thin controllers, single responsibility, DRY, naming, performance, test coverage, plus full ERB view review (organization, Rails conventions, HTML5 semantics, accessibility, security, N+1s, mobile/PWA).
-  Use whenever the user asks to review, audit, QA, or improve Rails or Ruby code — models, controllers, services, jobs, concerns, migrations, views, partials, layouts — or asks whether an implementation follows Rails best practices, or wants a quality pass before merging.
-  Also trigger on mentions of fat controllers, god models, SRP violations, logic in the wrong layer, XSS, N+1 in views, missing escaping, or messy partials, and when the user pastes Rails or ERB code asking for feedback.
+  Use when the user wants Rails or Ruby code reviewed, audited or checked against Rails conventions, including pasted code, a pull request, or a quality pass before merging.
 ---
 
 # Rails Review
@@ -70,7 +69,7 @@ Shared rules for every finder (include verbatim in each prompt):
 
 ## Phase 4 — Adversarial verification
 
-Deduplicate findings across finders (same file+line+claim → one finding). Then verify each one — in Full mode with a parallel skeptic agent per finding; in Light mode by re-examining the code yourself. The skeptic's job is to REFUTE: read the actual code and surrounding context, then score confidence 0–100:
+Deduplicate findings across finders (same file+line+claim → one finding). Then verify each one — in Full mode with one skeptic agent per finder, given all of that finder's findings; in Light mode by re-examining the code yourself. The skeptic's job is to REFUTE: read the actual code and surrounding context, then score confidence 0–100:
 
 - **0** — false positive; doesn't survive light scrutiny, or is pre-existing.
 - **25** — might be real, could not be verified against the code.
