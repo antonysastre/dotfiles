@@ -1,93 +1,41 @@
 # Deploy & CI
 
-navet ships the `Dockerfile`, `config/deploy.yml` and `.kamal/secrets`. This is what to change and why.
+The app's own `docs/DEPLOY.md` is the guide. Read it before any deploy work; this file only covers what a new app needs from you and from the user.
 
-## config/deploy.yml
+## What ships
 
-Replace `navet` with the service name in three places — `service`, `image`, and the `navet_storage` volume — then set `servers.web.hosts` and the proxy `host`.
+- `config/deploy.yml`: what staging and production share. It requires a destination, so every Kamal command takes `-d staging` or `-d production`.
+- `config/deploy.<env>.yml`: server, host, `APP_HOST` and storage volume. `bin/navet-launch` writes it; it doesn't exist before the first launch.
+- `.kamal/secrets-common`: references only, never values. It names a 1Password vault of the app's own, `<App> deploy`.
+- `.github/workflows/ci.yml`: runs `bin/ci` on the self-hosted runner. A push to `main` then deploys staging and a `v*` tag deploys production, once that environment has been launched.
 
-### Proxy topology — pick one
+## First launch
 
-**Topology A (default, uncommented).** kamal-proxy terminates TLS itself. Correct when the app owns the box.
-
-```yaml
-proxy:
-  ssl: true
-  host: app.example.se
-  run:
-    log_max_size: 100m
-```
-
-**Topology B (commented in the file).** The box already runs a host-level Caddy edge that owns public 80/443 — it does on-demand TLS and forwards every host to the shared kamal-proxy on loopback.
-
-```yaml
-proxy:
-  ssl: false
-  host: app.example.se
-  run:
-    log_max_size: 100m
-    http_port: 8080
-    https_port: 8443
-    bind_ips:
-      - 127.0.0.1
-```
-
-**The trap:** those `run:` keys configure the *shared* proxy on that host, not this app's. Every app on the box must set identical values — a deploy with different ones silently reconfigures the proxy for all of them. If the user is deploying alongside existing apps, confirm the values match before shipping.
-
-### The rest
-
-- `volumes: ["<app>_storage:/rails/storage"]` — a Docker named volume holding both the SQLite databases and Active Storage blobs, since both live under `/rails/storage`. It survives rebuilds and `kamal deploy`; only `docker volume rm` clears it.
-- `asset_path: /rails/public/assets` — bridges fingerprinted assets between versions so in-flight requests don't 404 mid-rollout.
-- `builder.arch: amd64`
-- `env.clear`: `SOLID_QUEUE_IN_PUMA: true`, `STORAGE_PATH: /rails/storage`
-- Aliases: `console`, `shell`, `logs`, `dbc`, `migrate`
-
-## Secrets
-
-`.kamal/secrets` is committed, so it holds **references only** — never raw credentials. Point the 1Password `--from` at this service's item. The template ships no `config/master.key`, so run `bin/rails credentials:edit` once, then either store `RAILS_MASTER_KEY` in 1Password or uncomment the local fallback.
-
-`ssh.keys_only: true` plus `key_data: [SSH_DEPLOY_KEY]` makes net-ssh use exactly one key, so a loaded agent can't trip the server's `MaxAuthTries`.
-
-## Dockerfile
-
-Multi-stage, non-root `rails` user (uid 1000), jemalloc preloaded, Thruster in front of Puma. Two details worth preserving:
-
-- `tailwindcss:build` runs in its **own** `RUN` layer, before `assets:precompile`. Combined, a QEMU/buildkit ordering issue leaves `tailwind.css` on disk but out of the Propshaft manifest.
-- `bin/docker-entrypoint` runs `db:migrate`, **not** `db:prepare` — a fresh production database must never be auto-seeded, since `db/seeds.rb` is a development convenience and often destructive.
-
-## First deploy
+The user runs this in a terminal, because it asks for keys and changes the server, 1Password and GitHub:
 
 ```bash
-kamal setup       # first time
-kamal deploy      # thereafter
-kamal console     # plus shell, logs, dbc, migrate
+bin/navet-launch staging --host staging.example.se --server 203.0.113.10
 ```
 
-## CI gate
+You can run it with `--dry-run`, which changes nothing. Before handing it over, check that:
 
-Add `bin/ci` and `config/ci.rb` — navet doesn't ship them:
+- the tree is clean, on `main`
+- `config/master.key` exists: the template ships none, so `bin/rails credentials:edit` once
+- the user has a hostname, a server that meets "Servers" in `docs/DEPLOY.md`, and the app's `origin` on GitHub (CI needs it; keep the repo private)
+- the user has a Docker Hub token and a Resend key ready; the script asks for both
 
-```ruby
-# config/ci.rb
-CI.run do
-  step "Setup", "bin/setup --skip-server"
-  step "Style: Ruby", "bin/rubocop"
-  step "Security: Gem audit", "bin/bundler-audit"
-  step "Security: Importmap vulnerability audit", "bin/importmap audit"
-  step "Security: Brakeman code analysis", "bin/brakeman --quiet --no-pager --exit-on-warn --exit-on-error"
-end
-```
+It creates the vault, the app's SSH key and a CI token that reads only that vault, prints the DNS record to add, and can be run again. Afterwards commit `config/deploy.<env>.yml`.
 
-```ruby
-#!/usr/bin/env ruby
-# bin/ci
-require_relative "../config/boot"
-require "active_support/continuous_integration"
+Never point an app at a shared vault, and never tag a release unasked: a `v*` tag deploys production.
 
-CI = ActiveSupport::ContinuousIntegration
-require_relative "../config/ci.rb"
-```
+## SMS
 
-## Development gotcha
+An app that sends SMS uses 46elks. Add `ELKS_API_USERNAME` and `ELKS_API_PASSWORD` to `.kamal/secrets-common` and to `env.secret` in `config/deploy.yml`, and ask the user to add the values to `Secrets` in the app's vault. Lines added before the first launch are asked for by `bin/navet-launch`.
 
-`bin/dev` deletes `public/assets` on every boot. A precompiled bundle makes Propshaft serve a frozen manifest even in development, silently hiding any file newer than the bundle. Never leave one in a dev checkout.
+## Worth preserving
+
+- The `proxy.run` values configure the kamal-proxy every app on the server shares. A deploy with different ones reconfigures it for all of them.
+- The storage volume holds the SQLite databases and the uploads. Only `docker volume rm` clears it, and no backups are set up.
+- In the `Dockerfile`, `tailwindcss:build` runs in its own `RUN` layer before `assets:precompile`. Combined, `tailwind.css` can end up on disk but out of the Propshaft manifest.
+- `bin/docker-entrypoint` runs `db:migrate`, not `db:prepare`, so production is never seeded with demo data.
+- `bin/dev` deletes `public/assets` on every boot. A precompiled bundle in a dev checkout makes Propshaft hide any newer file.

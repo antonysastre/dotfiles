@@ -4,7 +4,7 @@ The stack and patterns every North Collective service follows. Self-contained �
 
 ## Stack — non-negotiable
 
-- Ruby 3.4.9, Rails ~> 8.1
+- Ruby 3.4 (`.ruby-version`), Rails ~> 8.1
 - **SQLite in every environment, including production.** This is deliberate. Never propose Postgres.
 - Solid Queue / Solid Cache / Solid Cable, with `SOLID_QUEUE_IN_PUMA: true` in production
 - Propshaft + Importmap. **No Node, no package.json, no build step.** Pin new JS with `bin/importmap pin`; never `npm install`.
@@ -13,9 +13,10 @@ The stack and patterns every North Collective service follows. Self-contained �
 - `heroicon` for icons — the helper, never inline SVG
 - `pundit` for authorization
 - Rails 8 built-in authentication — `bcrypt`, sessions, `Current.user` / `Current.session`. **No Devise.**
-- `rails-i18n`, with `config.i18n.available_locales = [:en, :sv]`
+- `rails-i18n`, with `config.i18n.available_locales = [ :sv, :en ]` and Swedish as the default
 - `kamal`, `thruster`, `bootsnap`
-- Dev/test: `debug`, `brakeman`, `bundler-audit`, `rubocop-rails-omakase`, `rails-controller-testing`, `web-console`, `htmlbeautifier`, `overcommit`
+- Resend for mail. 46elks for SMS, only in an app that sends SMS.
+- Dev/test: `letter_opener`, `debug`, `brakeman`, `bundler-audit`, `rubocop-rails-omakase`, `rails-controller-testing`, `web-console`, `htmlbeautifier`, `overcommit`
 - **Minitest.** Not RSpec. No system tests (`config.generators.system_tests = nil`).
 
 ## Authentication
@@ -25,7 +26,7 @@ Session-based, from `navet`:
 - `Current.session` / `Current.user` via `CurrentAttributes`
 - Sessions capture `user_agent` and `ip_address`
 - The `Authentication` concern provides `authenticated?`, `authenticate`, `start_new_session_for`, `terminate_session`, and restores the pre-login URL after sign-in
-- `AuthenticatedController` is the parent for logged-in screens; `skip_before_action :authenticate` opens a public one
+- `AuthenticatedController` is the parent for signed-in screens. Public ones use `layout "public"` in the app shape and inherit `PublicController` in the tool shape
 - Password reset tokens come from `generates_token_for :password_reset`, salted with `password_salt` so a token dies when the password changes
 
 ## Authorization
@@ -46,8 +47,11 @@ def client?  = client.present?
 def manager? = admin? || trainer?
 ```
 
-Seed two users so every app boots with a top-level admin and a plain user:
-`jane@doe.com` (`admin: true`) and `john@doe.com` (regular), both `password`.
+Seed the same cast in every app, all surnamed Doe, with the password given under Seeds in the app's `CLAUDE.md`:
+`jane@doe.com` is the super admin and holds every top-level role, `john@doe.com` is the regular
+user, and `mia@doe.com` is the client or other outside party once the domain has one. More people
+keep the pattern (`jim@`, `jonna@`, `jake@doe.com`). `doe.call("Mia")` in `db/seeds.rb` adds one.
+The seeds abort in production and end by printing who to sign in as.
 
 A user can hold several roles at once. Guard controllers with small concerns (`ManagerRequired`, `TrainerRequired`) rather than branching on a role string.
 
@@ -71,8 +75,8 @@ When data scopes to an organization or account:
 ## Strings & i18n
 
 - All UI text via `t(".key")`
-- `config/locales/en.yml` block layout mirrors the controller path
-- Use English keys even when the interface is Swedish-facing
+- `sv.yml` and `en.yml` carry the same keys, laid out like the controller path; `test/i18n_test.rb` checks this
+- Keys are English, whatever the interface language
 
 ## JavaScript
 
@@ -85,7 +89,7 @@ When data scopes to an organization or account:
 - Minitest, fixtures, and the `sign_in_as` integration helper from `test_helper.rb`
 - Cover: model validations and invariants, every Pundit policy, and an integration test per user-facing flow
 - Freeze time with `travel_to` or a per-file `with_fixed_time` helper for anything time-dependent — and make the frozen day match what recurring/weekday logic expects
-- Run `bin/rails test` before considering work done
+- While working, run only the tests for the files you touched. `bin/ci` is the merge gate; it also runs on GitHub
 
 ## Code style
 
