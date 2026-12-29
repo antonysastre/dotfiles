@@ -14,8 +14,8 @@ You are finishing and tearing down the current feature branch. This is **destruc
 ## Key rules (read first — these are the failures that keep recurring)
 
 1. **Never pass `--delete-branch` to `gh pr merge`.** After merging, gh tries to `git checkout main` in the current directory. From a worktree that fails with `fatal: 'main' is already used by worktree at '<MAIN>'`, and gh aborts _after_ the merge but _before_ deleting the remote branch, leaving things half done. Merge plain, then delete the remote and local branches explicitly (steps 4 and 6).
-2. **Leave the worktree before touching MAIN.** Worktree-isolated sessions refuse `git -C <MAIN> …` and `cd <MAIN> && git …`. Use the `ExitWorktree` tool (`action: "remove"`) to drop back into MAIN, then run the sync/cleanup there. If `ExitWorktree` is unavailable, `cd <MAIN>` in its own command first and run plain git from there.
-3. **Keep every git/gh command simple.** One command per Bash call, no subshells, heredocs or `$(…)` beyond `gh pr edit --body "$(cat <<'EOF' … EOF)"`. Compound commands get refused by the worktree sandbox.
+2. **Leave the worktree before touching MAIN — and never assume you landed in MAIN.** Worktree-isolated sessions refuse `git -C <MAIN> …` and `cd <MAIN> && git …`. Use the `ExitWorktree` tool (`action: "remove"`), then check `pwd`. `ExitWorktree` returns to the directory the session was *launched* in, which is MAIN only if the session started there. Background jobs are often launched in a placeholder directory under `.claude/worktrees/` and their shell cwd is reset to it after every Bash call, so a standalone `cd <MAIN>` does not stick. When `pwd` ≠ MAIN, run every MAIN command as `cd <MAIN> && <one git command>` (step 5).
+3. **Keep every git/gh command simple.** One command per Bash call, no subshells, heredocs or `$(…)` beyond `gh pr edit --body "$(cat <<'EOF' … EOF)"` and the `cd <MAIN> && <one git command>` prefix from rule 2. Compound commands get refused by the worktree sandbox.
 4. **Never `git stash`, reset, or checkout over uncommitted work in MAIN.** If MAIN is dirty, stop and ask (step 5).
 
 ## 1. Gather context (read-only)
@@ -58,10 +58,15 @@ With `--squash`, the PR title/body become the commit message on main, so make th
 ## 5. Leave the worktree and sync MAIN
 
 - Call `ExitWorktree` with `action: "remove"`. It will report the branch's commits as "unmerged" because MAIN's local `main` hasn't been pulled yet — that is expected; the commits are already on `origin/main` via the merge, so re-invoke with `discard_changes: true`. This also deletes the local branch. If the tool refuses for _uncommitted files_, that is a real problem — go back to step 2.
-- Now in MAIN. Before pulling: `git status --porcelain`. If MAIN has uncommitted changes that overlap files touched by the PR, `git pull --ff-only` will refuse. **Do not stash, reset or discard them** — they are the user's in-progress work in their own checkout. Report which files collide, and offer: (a) commit the WIP to a new branch and rebase it on the updated main, (b) leave MAIN un-synced for the user to handle. Wait for the answer.
+- Run `pwd` and compare it with MAIN.
+  - **`pwd` = MAIN:** run the commands below as plain git.
+  - **`pwd` ≠ MAIN** (the session was launched elsewhere, typically a placeholder directory under `.claude/worktrees/`): the session cannot be moved into MAIN. Run every command in steps 5–6 as `cd <MAIN> && <command>` in a single Bash call, so it provably runs in MAIN. Never rely on git resolving the parent repo from the launch directory, even when it would. Remember this for the report (step 7).
+- Before pulling: `git status --porcelain` in MAIN. If MAIN has uncommitted changes that overlap files touched by the PR, `git pull --ff-only` will refuse. **Do not stash, reset or discard them** — they are the user's in-progress work in their own checkout. Report which files collide, and offer: (a) commit the WIP to a new branch and rebase it on the updated main, (b) leave MAIN un-synced for the user to handle. Wait for the answer.
 - If clean (or the user chose (a) and it's done): `git fetch origin --prune`, `git checkout main`, `git pull --ff-only origin main`, then `git log --oneline -1` to confirm the merge sha is at HEAD.
 
 ## 6. Final branch and worktree cleanup (from MAIN)
+
+Same rule as step 5: if `pwd` ≠ MAIN, prefix each command with `cd <MAIN> && `.
 
 - `git worktree prune`
 - `git branch -D <branch>` — "branch not found" is fine (ExitWorktree already removed it).
@@ -70,7 +75,11 @@ With `--squash`, the PR title/body become the commit message on main, so make th
 
 ## 7. Report
 
-State plainly: PR #N merged to main (URL, squash sha), MAIN synced to <sha> on `main` (or NOT synced and why), feature branch deleted local + remote, worktree removed. Note that the session's working directory is now MAIN. If any uncommitted files were discarded with the worktree, remind the user they lived only there.
+State plainly: PR #N merged to main (URL, squash sha), MAIN synced to <sha> on `main` (or NOT synced and why), feature branch deleted local + remote, worktree removed. Then state where the session actually is, from a final `pwd`:
+- **`pwd` = MAIN:** say the session's working directory is now MAIN.
+- **`pwd` ≠ MAIN:** say plainly that the session is still in `<pwd>`, not MAIN, because that is where it was launched and its cwd is pinned there. Say that MAIN itself is synced and clean, and that the next session should be started from MAIN. If `<pwd>` is a placeholder under `.claude/worktrees/` that is not in `git worktree list` and holds only cache, tell the user it can be deleted once this session has ended. Never claim the session is in MAIN when `pwd` says otherwise.
+
+If any uncommitted files were discarded with the worktree, remind the user they lived only there.
 
 ## Notes
 
