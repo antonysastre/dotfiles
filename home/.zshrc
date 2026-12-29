@@ -90,5 +90,7 @@ fi
 export BUN_INSTALL="$HOME/.bun"
 export PATH="$BUN_INSTALL/bin:$PATH"
 
+[ -f ~/.config/op/plugins.sh ] && source ~/.config/op/plugins.sh
+
 # Local/private config (not tracked in repo)
 [ -f ~/.localrc ] && source ~/.localrc
