@@ -15,7 +15,7 @@ window-save-state = default
 
 # macOS
 macos-titlebar-style = tabs
-macos-option-as-alt = true
+macos-option-as-alt = false
 
 # Cursor
 cursor-style = block
