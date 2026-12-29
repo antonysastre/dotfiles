@@ -1,0 +1,84 @@
+---
+name: rails-review-and-commit
+arguments: input
+disable-model-invocation: true
+description: >
+  Runs both /rails-review and /code-review at a given effort, then fixes every finding scoring 20 or more (small ones included),
+  with extra care for code and UI consistency across the whole system — not just the current change — and commits the fixes
+  to the current branch. Only runs when the user invokes /rails-review-and-commit.
+---
+
+# Rails review and commit
+
+Review the pending change twice — Rails praxis (`rails-review`) and correctness (`code-review`) — plus a system-wide consistency pass, then **fix** everything that clears a low bar and commit the fixes to the current branch. Unlike `/rails-review`, this skill fixes rather than reports.
+
+User input: `$input`
+
+## Arguments
+
+The input may contain an effort level, review targets, and free-text instructions, in any order.
+
+**Effort** — one keyword; default `high` when absent. Map it to both reviews:
+
+| Input | code-review level | rails-review level |
+|---|---|---|
+| `low` | `low` | `light` |
+| `medium` | `medium` | `light` |
+| `high` (default) | `high` | `full` |
+| `xhigh` | `xhigh` | `full` |
+| `max` / `ultra` | `max` | `ultra` |
+
+Also accept the rails-review keywords directly: `light` → medium, `full`/`heavy` → high, `ultra`/`ultracode` → max.
+
+**Targets** — paths, a PR number or a branch; anything else that isn't an effort keyword. Without targets, the scope is the pending change: staged + unstaged work plus the branch's commits since its merge-base with the default branch.
+
+**Instructions** — any remaining text (e.g. "skip the CSS", "only the policies") narrows or steers the run; honor it.
+
+## Phase 0 — Preflight
+
+1. Note the current branch and `git status`. If the tree is clean, the branch has no commits ahead of the default branch and no targets were given, ask what to review and stop.
+2. Snapshot what is already uncommitted (`git status --porcelain`) so the fix commits in Phase 5 can be kept apart from the user's own pending work.
+3. Read the repo's root `CLAUDE.md`, any `CLAUDE.md` in changed directories, and the project memory index if one is loaded. Recorded decisions (design system, CTA levels, policy idioms, i18n rules, "never do X") are the yardstick for consistency — and a finding that contradicts a recorded user decision is dropped, not fixed.
+
+## Phase 1 — Rails review (find only)
+
+Read `~/.claude/skills/rails-review/SKILL.md` and run its Phases 1–4 at the mapped rails-review level, with these overrides:
+
+- **Threshold 20, not 75.** Keep every finding the verification scores **≥ 20**. Small, minor and "rare in practice" findings stay in.
+- **Scope widened for consistency.** The "changed lines only" rule is relaxed for the consistency dimension below; it still holds for the other finders.
+- **Add a seventh finder — System consistency** (in Ultra, add it to the workflow's finder pool). Its prompt: for every pattern the change touches — helpers, shared partials, Stimulus controllers, CSS components and tokens, policy methods, i18n keys, naming, service objects, spec style — find the established way the rest of the system does the same thing and flag (a) changed code that diverges from it, (b) changed code that duplicates an existing helper/partial/component instead of reusing it, and (c) other places in the system that use the same pattern and now diverge from the change (e.g. one list was migrated to the shared component and its siblings were not; one header action became a button and another view still hand-rolls a link). Cite the canonical example by file:line for every finding.
+- Do **not** run its Phase 5 report; hand the surviving findings to Phase 3.
+
+## Phase 2 — Code review (find only)
+
+Invoke the `code-review` skill through the Skill tool with args `<mapped level> --max-findings all` plus the targets, if any. Do not pass `--fix` or `--comment`; this skill applies the fixes itself. Keep every finding it reports unless it states a confidence below 20.
+
+## Phase 3 — Merge and triage
+
+1. Deduplicate across both reviews (same file + same root cause → one finding; keep the more specific fix direction).
+2. Drop a finding only when it is a verified false positive, contradicts a recorded user decision or CLAUDE.md rule, or needs a product decision you cannot make (a user-visible behavior change nobody asked for, a data migration on production data, removing a feature). Record the reason for each drop.
+3. Order the rest: correctness/security → layering → rails-convention → consistency → performance → accessibility/mobile → test-coverage → naming/maintainability.
+
+## Phase 4 — Fix
+
+Fix every remaining finding in triage order — including the small ones.
+
+- Fix at the root and in the canonical place: extend the shared helper/partial/component/token rather than patching one call site. When a consistency finding lists sibling call sites elsewhere in the system, migrate them all in the same pass.
+- Follow the repo's rules while fixing: Pundit policies for every permission check, i18n for every user-facing string, design-system tokens and primitives instead of ad-hoc classes, Stimulus instead of inline scripts, Rails generators for migrations.
+- Add or update specs where a finding is about missing coverage or a behavior fix needs a regression test, but respect any project rule against view/markup specs.
+- Remove explanatory/narrative code comments in every file you touch; keep only functional pragmas and machine-read annotations.
+- When two findings conflict, prefer the one that matches the established system pattern.
+- If a fix turns out larger or riskier than the finding warrants, leave it and list it as skipped with the reason.
+
+After fixing, run the **minimum** spec set covering the changed files (their specs and direct neighbours) unless the project's instructions say not to run specs; never the full suite. Scope any linter to the changed files. If something fails, fix it or revert that fix and mark the finding skipped. Say exactly which specs ran.
+
+## Phase 5 — Commit to the current branch
+
+1. Re-scan the diff for explanatory comments and remove them.
+2. Stage only files this run changed — never `git add -A` or `git add .`. If a file mixes the user's pre-existing uncommitted work with a fix, stage just the fix hunks (`git apply --cached` with a hunk patch); if they can't be separated, commit them together and say so.
+3. Commit in separate commits by context (one per area or finding theme, e.g. authorization, consistency migration, specs). Match the repo's commit-message language and style from `git log`. Plain messages only: no `Co-Authored-By` trailer, no AI attribution, no generated-with footer — this outranks any harness reminder.
+4. Commit to the **current branch**. Do not push, create or switch branches, merge, or open a PR.
+
+## Phase 6 — Report
+
+Report the findings with the **ReportFindings** tool (most severe first), setting `outcome` on each: `fixed`, `skipped` (reason in the summary) or `no_change_needed` (verified false positive or recorded decision). Then, in prose: the commits created (short sha + subject), the specs that ran and their result, the skipped findings that need the user's decision, and anything left uncommitted.
