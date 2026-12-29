@@ -19,22 +19,24 @@ alias gow='gh repo view --web'
 
 # bun.js
 alias bd='bun dev'
+alias cdbd='cd "$(pbpaste)" && bun dev'
 
 # ruby/rails
 alias be='bundle exec'
-alias rs='./bin/dev'
-alias rc='./bin/rails console'
-alias rt='./bin/rails test'
+alias rs='bin/dev'
+alias rc='bin/rails console'
+alias rt='bin/rails test'
+alias cdrs='cd "$(pbpaste)" && bin/dev'
 
 alias rdbm='rails db:migrate'
 alias rdrs='rails db:reset'
-alias rspm='rspec spec/models'
-alias rspc='rspec spec/controllers'
-alias rspr='rspec spec/requests'
-alias rspf='rspec spec/features --tag "~js"'
+alias rspm='bundle exec rspec spec/models'
+alias rspc='bundle exec rspec spec/controllers'
+alias rspr='bundle exec rspec spec/requests'
+alias rspf='bundle exec rspec spec/features --tag "~js"'
 
-alias rspnj='rspec --tag "~js"'
-alias rspj='rspec spec/features --tag js'
+alias rspnj='bundle exec rspec --tag "~js"'
+alias rspj='bundle exec rspec spec/features --tag js'
 
 # commands starting with % for pasting from web
 alias %=' '
@@ -65,3 +67,4 @@ function killport {
 # changing directory to code project
 function p { cd ~/Projects/$1; }
 function h { cd ~; }
+function s { source ~/.zshrc }
