@@ -36,7 +36,7 @@ Also accept the rails-review keywords directly: `light` → medium, `full`/`heav
 
 ## Phase 0 — Preflight
 
-1. Note the current branch and `git status`. If the tree is clean, the branch has no commits ahead of the default branch and no targets were given, ask what to review and stop.
+1. Note the current branch and `git status`. If the tree is clean, the branch has no commits ahead of the default branch and no targets were given, ask what to review and stop. If a rebase, merge or cherry-pick is in progress, HEAD is detached, or a target PR or branch is not the current branch, stop and ask: the fixes would land on the wrong branch.
 2. Snapshot what is already uncommitted (`git status --porcelain`) so the fix commits in Phase 5 can be kept apart from the user's own pending work.
 3. Read the repo's root `CLAUDE.md`, any `CLAUDE.md` in changed directories, and the project memory index if one is loaded. Recorded decisions (design system, CTA levels, policy idioms, i18n rules, "never do X") are the yardstick for consistency — and a finding that contradicts a recorded user decision is dropped, not fixed.
 
@@ -44,20 +44,21 @@ Also accept the rails-review keywords directly: `light` → medium, `full`/`heav
 
 Read `~/.claude/skills/rails-review/SKILL.md` and run its Phases 1–4 at the mapped rails-review level, with these overrides:
 
-- **Threshold 20, not 75.** Keep every finding the verification scores **≥ 20**. Small, minor and "rare in practice" findings stay in.
-- **Scope widened for consistency.** The "changed lines only" rule is relaxed for the consistency dimension below; it still holds for the other finders.
-- **Add a seventh finder — System consistency** (in Ultra, add it to the workflow's finder pool). Its prompt: for every pattern the change touches — helpers, shared partials, Stimulus controllers, CSS components and tokens, policy methods, i18n keys, naming, service objects, spec style — find the established way the rest of the system does the same thing and flag (a) changed code that diverges from it, (b) changed code that duplicates an existing helper/partial/component instead of reusing it, and (c) other places in the system that use the same pattern and now diverge from the change (e.g. one list was migrated to the shared component and its siblings were not; one header action became a button and another view still hand-rolls a link). Cite the canonical example by file:line for every finding.
+- **Threshold 20, not 75.** Keep every finding the verification scores **≥ 20**. Small, minor and "rare in practice" findings stay in. In Ultra, a finding survives when at least 2 lenses score ≥ 20.
+- **Scope widened for consistency.** The "changed lines only" rule is relaxed for the consistency dimension below, for its finder and for whoever verifies its findings: "issues on unmodified lines" is not a false-positive reason there, and the Ultra scope lens asks instead whether the divergence is real and the cited canonical example exists. The rule still holds for the other finders.
+- **Add one more finder — System consistency** (in Light, run it inline yourself; in Ultra, add it to the workflow's finder pool next to the open-ended pass). Its prompt: for every pattern the change touches — helpers, shared partials, Stimulus controllers, CSS components and tokens, policy methods, i18n keys, naming, service objects, spec style — find the established way the rest of the system does the same thing and flag (a) changed code that diverges from it, (b) changed code that duplicates an existing helper/partial/component instead of reusing it, and (c) other places in the system that use the same pattern and now diverge from the change (e.g. one list was migrated to the shared component and its siblings were not; one header action became a button and another view still hand-rolls a link). Cite the canonical example by file:line for every finding.
 - Do **not** run its Phase 5 report; hand the surviving findings to Phase 3.
 
 ## Phase 2 — Code review (find only)
 
-Invoke the `code-review` skill through the Skill tool with args `<mapped level> --max-findings all` plus the targets, if any. Do not pass `--fix` or `--comment`; this skill applies the fixes itself. Keep every finding it reports unless it states a confidence below 20.
+Invoke the `code-review` skill through the Skill tool with args `<mapped level> --max-findings all --include-nits` plus the targets, if any. Do not pass `--fix` or `--comment`; this skill applies the fixes itself. Keep every finding it reports unless it states a confidence below 20. Any ReportFindings call it makes is preliminary; Phase 6 gives the final one.
 
 ## Phase 3 — Merge and triage
 
 1. Deduplicate across both reviews (same file + same root cause → one finding; keep the more specific fix direction).
 2. Drop a finding only when it is a verified false positive, contradicts a recorded user decision or CLAUDE.md rule, or needs a product decision you cannot make (a user-visible behavior change nobody asked for, a data migration on production data, removing a feature). Record the reason for each drop.
-3. Order the rest: correctness/security → layering → rails-convention → consistency → performance → accessibility/mobile → test-coverage → naming/maintainability.
+3. A finding scored below 50, or reported without code evidence, was never verified: confirm it against the code before it goes on, and drop it as a false positive if it does not hold.
+4. Order the rest: correctness/security → layering → rails-convention → consistency → performance → accessibility/mobile → test-coverage → naming/maintainability.
 
 ## Phase 4 — Fix
 
@@ -81,4 +82,4 @@ After fixing, run the **minimum** spec set covering the changed files (their spe
 
 ## Phase 6 — Report
 
-Report the findings with the **ReportFindings** tool (most severe first), setting `outcome` on each: `fixed`, `skipped` (reason in the summary) or `no_change_needed` (verified false positive or recorded decision). Then, in prose: the commits created (short sha + subject), the specs that ran and their result, the skipped findings that need the user's decision, and anything left uncommitted.
+Report the findings with the **ReportFindings** tool (most severe first), setting `outcome` on each: `fixed`, `skipped` (reason in the summary) or `no_change_needed` (verified false positive or recorded decision). Then, in prose: the commits created (short sha + subject), the specs that ran and their result, the skipped findings that need the user's decision, and anything left uncommitted. End with one line saying that `/code-review` now keeps `--max-findings all` until it is run with `--max-findings default`.
